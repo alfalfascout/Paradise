@@ -26,7 +26,7 @@
 				if(!overdosing)
 					overdosing = prob(10)
 
-			msgs += "<span class='notice'>[volume]u of [R.name][overdosing ? "</span> - [SPAN_BOLDANNOUNCEIC("OVERDOSING")]" : ".</span>"]"
+			msgs += "[SPAN_NOTICE("[volume]u of [R.name].")][overdosing ? " - [SPAN_BOLDANNOUNCEIC("OVERDOSING")]" : ""]"
 
 	if(hallucinating && prob(10))
 		has_real_or_fake_reagents = TRUE
@@ -95,6 +95,25 @@
 			to_chat(user, SPAN_NOTICE("The scanner is no longer showing localised limb damage."))
 	return ITEM_INTERACT_COMPLETE
 
+/obj/item/healthanalyzer/proc/get_damage_key()
+	var/list/key_msg = list()
+	key_msg += SPAN_HEALTHSCAN_OXY("Suffocation")
+	key_msg += SPAN_HEALTHSCAN_TOXIN("Toxin")
+	key_msg += SPAN_HEALTHSCAN_BURN("Burns")
+	key_msg += SPAN_HEALTHSCAN_BRUTE("Brute")
+
+	return "Key: [key_msg.Join("/")]"
+
+/obj/item/healthanalyzer/proc/format_damage_specifics(oxy, toxin, burns, brute)
+	var/list/msgs = list()
+
+	msgs += SPAN_HEALTHSCAN_OXY(oxy)
+	msgs += SPAN_HEALTHSCAN_TOXIN(toxin)
+	msgs += SPAN_HEALTHSCAN_BURN(burns)
+	msgs += SPAN_HEALTHSCAN_BRUTE(brute)
+
+	return "Damage specifics: [msgs.Join(" - ")]"
+
 /obj/item/healthanalyzer/interact_with_atom(atom/target, mob/living/user, list/modifiers)
 	if(!ismob(target))
 		return ..()
@@ -106,8 +125,8 @@
 			SPAN_WARNING("You stupidly try to analyze the floor's vitals!")
 		)
 		msgs += SPAN_NOTICE("Analyzing results for The floor:\nOverall status: Healthy")
-		msgs += SPAN_NOTICE("Key: <font color='blue'>Suffocation</font>/<font color='green'>Toxin</font>/<font color='#FFA500'>Burn</font>/<font color='red'>Brute</font>")
-		msgs += SPAN_NOTICE("Damage specifics: <font color='blue'>0</font> - <font color='green'>0</font> - <font color='#FFA500'>0</font> - <font color='red'>0</font>")
+		msgs += SPAN_NOTICE(get_damage_key())
+		msgs += SPAN_NOTICE(format_damage_specifics(0, 0, 0, 0))
 		msgs += SPAN_NOTICE("Body temperature: ???")
 		to_chat(user, chat_box_healthscan(msgs.Join("<br>")))
 		add_fingerprint(user)
@@ -129,14 +148,14 @@
 
 	// These sensors are designed for organic life.
 	if(!ismob(M) || issilicon(M) || ismachineperson(M) || (HAS_TRAIT(user, TRAIT_MED_MACHINE_HALLUCINATING) && prob(5)))
-		msgs += SPAN_NOTICE("Analyzing Results for ERROR:\nOverall Status: ERROR")
-		msgs += "Key: [SPAN_HEALTHSCAN_OXY("Suffocation")]/<font color='green'>Toxin</font>/<font color='#FFA500'>Burns</font>/<font color='red'>Brute</font>"
-		msgs += "Damage Specifics: [SPAN_HEALTHSCAN_OXY("?")] - <font color='green'>?</font> - <font color='#FFA500'>?</font> - <font color='red'>?</font>"
-		msgs += SPAN_NOTICE("Body Temperature: [ismob(M) ? M.bodytemperature-T0C : "ERROR"]&deg;C ([ismob(M) ? M.bodytemperature*1.8-459.67 : "ERROR"]&deg;F)")
-		msgs += SPAN_WARNING("<b>Warning: Blood Level ERROR: --% --cl.</span><span class='notice'>Type: ERROR")
-		msgs += SPAN_NOTICE("Subject's pulse: <font color='red'>-- bpm.</font>")
-		to_chat(user, chat_box_healthscan(msgs.Join("<br>")))
-		return ITEM_INTERACT_COMPLETE
+		msgs += "Analyzing Results for ERROR:\nOverall Status: ERROR"
+		msgs += get_damage_key()
+		msgs += format_damage_specifics("?", "?", "?", "?")
+		msgs += "Body Temperature: [ismob(M) ? M.bodytemperature-T0C : "ERROR"]&deg;C ([ismob(M) ? M.bodytemperature*1.8-459.67 : "ERROR"]&deg;F)"
+		msgs += "[SPAN_WARNING("<b>Warning: Blood Level ERROR: --% --cl.</span>")] Type: ERROR")
+		msgs += "Subject's pulse: [SPAN_RED("-- bpm.")"
+		to_chat(user, chat_box_healthscan(SPAN_NOTICE(msgs.Join("<br>"))))
+		return
 
 	var/probably_dead = (M.stat == DEAD)
 
@@ -178,11 +197,11 @@
 	BU = BU > 50 ? "<b>[BU]</b>" : BU
 	BR = BR > 50 ? "<b>[BR]</b>" : BR
 
-	var/status = "<font color='red'>Dead</font>" // Dead by default to make it simpler
+	var/status = SPAN_RED("Dead") // Dead by default to make it simpler
 	var/DNR = !H.ghost_can_reenter() // If the ghost can't reenter
 	if(H.stat == DEAD)
 		if(DNR)
-			status = "<font color='red'>Dead <b>(DNR)</b></font>"
+			status = SPAN_RED("Dead <b>(DNR)</b>")
 	else // Alive or unconscious
 		if(HAS_TRAIT(H, TRAIT_FAKEDEATH) || probably_dead) // status still shows as "Dead"
 			OX = fake_oxy > 50 ? "<b>[fake_oxy]</b>" : fake_oxy
@@ -190,8 +209,8 @@
 			status = "[H.health]% Healthy"
 
 	msgs += "<span class='notice'>Analyzing Results for [scanned_name]:\nOverall Status: [status]"
-	msgs += "Key: [SPAN_HEALTHSCAN_OXY("Suffocation")]/<font color='green'>Toxin</font>/<font color='#FFA500'>Burns</font>/<font color='red'>Brute</font>"
-	msgs += "Damage Specifics: [SPAN_HEALTHSCAN_OXY("[OX]")] - <font color='green'>[TX]</font> - <font color='#FFA500'>[BU]</font> - <font color='red'>[BR]</font>"
+	msgs += get_damage_key()
+	msgs += format_damage_specifics(OX, TX, BU, BR)
 
 	if(H.timeofdeath && (H.stat == DEAD || (HAS_TRAIT(H, TRAIT_FAKEDEATH)) || probably_dead))
 		var/tod = probably_dead && (HAS_TRAIT(user, TRAIT_MED_MACHINE_HALLUCINATING) && prob(10)) ? world.time - rand(10, 5000) : H.timeofdeath  // Sure let's blow it out
