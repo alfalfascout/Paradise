@@ -1060,7 +1060,7 @@
 				source.build_all_button_icons()
 				return ITEM_INTERACT_COMPLETE
 
-			var/ammount = input("How much blood would you like to transfer? You have [uses] blood.", "How much blood?", 50) as null|num
+			var/ammount = tgui_input_number(user, "How much blood would you like to transfer? You have [uses] blood.", "How much blood?", 50)
 			if(ammount < 50) // No 1 blood orbs, 50 or more.
 				to_chat(user, SPAN_WARNING("You need to give up at least 50 blood."))
 				return ITEM_INTERACT_COMPLETE
