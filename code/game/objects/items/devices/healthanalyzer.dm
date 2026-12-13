@@ -95,7 +95,7 @@
 			to_chat(user, SPAN_NOTICE("The scanner is no longer showing localised limb damage."))
 	return ITEM_INTERACT_COMPLETE
 
-/obj/item/healthanalyzer/proc/get_damage_key()
+/proc/healthscan_damage_key()
 	var/list/key_msg = list()
 	key_msg += SPAN_HEALTHSCAN_OXY("Suffocation")
 	key_msg += SPAN_HEALTHSCAN_TOXIN("Toxin")
@@ -104,7 +104,7 @@
 
 	return "Key: [key_msg.Join("/")]"
 
-/obj/item/healthanalyzer/proc/format_damage_specifics(oxy, toxin, burns, brute)
+/proc/healthscan_damage_specifics(oxy, toxin, burns, brute)
 	var/list/msgs = list()
 
 	msgs += SPAN_HEALTHSCAN_OXY(oxy)
@@ -113,6 +113,44 @@
 	msgs += SPAN_HEALTHSCAN_BRUTE(brute)
 
 	return "Damage specifics: [msgs.Join(" - ")]"
+
+/proc/healthscan_disease_specifics(mob/living/user, mob/living/carbon/human/target)
+	var/list/msgs = list()
+	for(var/datum/disease/each_disease in target.viruses)
+		// If the disease is incubating, or if it's stealthy and hasn't been put into a pandemic yet the scanner won't see it
+		if(each_disease.incubation || (each_disease.visibility_flags & VIRUS_HIDDEN_SCANNER && !(each_disease.GetDiseaseID() in GLOB.detected_advanced_diseases["[user.z]"])))
+			continue
+
+		// Snowflaking heart problems, because they are special (and common).
+		if(istype(each_disease, /datum/disease/critical))
+			msgs += "<b>Warning: Subject is undergoing [each_disease.name].</b>"
+			msgs += "Stage: [each_disease.stage]/[each_disease.max_stages]."
+			msgs += "Cure: [each_disease.cure_text]."
+			continue
+
+		if(istype(each_disease, /datum/disease/advance))
+			var/datum/disease/advance/advanced_disease = each_disease
+			if(!(advanced_disease.id in GLOB.known_advanced_diseases[num2text(user.z)]))
+				msgs += "<b>Warning: Unknown viral strain detected.</b>"
+				msgs += "Strain: [advanced_disease.strain]."
+				msgs += "Stage: [advanced_disease.stage]."
+			else
+				msgs += "<b>Warning: [advanced_disease.form] detected.</b>"
+				msgs += "Name: [advanced_disease.name]."
+				msgs += "Strain: [advanced_disease.strain]."
+				msgs += "Type: [advanced_disease.spread_text]."
+				msgs += "Stage: [advanced_disease.stage]/[advanced_disease.max_stages]."
+				msgs += "Possible Cures: [advanced_disease.cure_text]."
+				msgs += "Needed Cures: [advanced_disease.cures_required]."
+			continue
+
+		msgs += "<b>Warning: [each_disease.form] detected.</b>"
+		msgs += "Name: [each_disease.name]."
+		msgs += "Type: [each_disease.spread_text]."
+		msgs += "Stage: [each_disease.stage]/[each_disease.max_stages]."
+		msgs += "Possible Cure: [each_disease.cure_text]."
+
+	return SPAN_RED(msgs.Join("<br>"))
 
 /obj/item/healthanalyzer/interact_with_atom(atom/target, mob/living/user, list/modifiers)
 	if(!ismob(target))
@@ -125,8 +163,8 @@
 			SPAN_WARNING("You stupidly try to analyze the floor's vitals!")
 		)
 		msgs += SPAN_NOTICE("Analyzing results for The floor:\nOverall status: Healthy")
-		msgs += SPAN_NOTICE(get_damage_key())
-		msgs += SPAN_NOTICE(format_damage_specifics(0, 0, 0, 0))
+		msgs += SPAN_NOTICE(healthscan_damage_key())
+		msgs += SPAN_NOTICE(healthscan_damage_specifics(0, 0, 0, 0))
 		msgs += SPAN_NOTICE("Body temperature: ???")
 		to_chat(user, chat_box_healthscan(msgs.Join("<br>")))
 		add_fingerprint(user)
@@ -149,11 +187,11 @@
 	// These sensors are designed for organic life.
 	if(!ismob(M) || issilicon(M) || ismachineperson(M) || (HAS_TRAIT(user, TRAIT_MED_MACHINE_HALLUCINATING) && prob(5)))
 		msgs += "Analyzing Results for ERROR:\nOverall Status: ERROR"
-		msgs += get_damage_key()
-		msgs += format_damage_specifics("?", "?", "?", "?")
+		msgs += healthscan_damage_key()
+		msgs += healthscan_damage_specifics("?", "?", "?", "?")
 		msgs += "Body Temperature: [ismob(M) ? M.bodytemperature-T0C : "ERROR"]&deg;C ([ismob(M) ? M.bodytemperature*1.8-459.67 : "ERROR"]&deg;F)"
-		msgs += "[SPAN_WARNING("<b>Warning: Blood Level ERROR: --% --cl.</span>")] Type: ERROR")
-		msgs += "Subject's pulse: [SPAN_RED("-- bpm.")"
+		msgs += "[SPAN_WARNING("<b>Warning: Blood Level ERROR: --% --cl.</b>")] Type: ERROR"
+		msgs += "Subject's pulse: [SPAN_RED("-- bpm.")]"
 		to_chat(user, chat_box_healthscan(SPAN_NOTICE(msgs.Join("<br>"))))
 		return
 
@@ -169,15 +207,15 @@
 	if(!ishuman(M))
 		// No box here, keep it simple.
 		if(probably_dead)
-			to_chat(user, SPAN_NOTICE("Analyzing Results for [M]:\nOverall Status: <font color='red'>Dead</font>"))
+			to_chat(user, SPAN_NOTICE("Analyzing Results for [M]:\nOverall Status: [SPAN_RED("Dead")]"))
 			return
 
 		to_chat(user, SPAN_NOTICE("Analyzing Results for [M]:\nOverall Status: [round(M.health / M.maxHealth * 100, 0.1)]% Healthy"))
-		to_chat(user, "\t Damage Specifics: <font color='red'>[M.maxHealth - M.health]</font>")
+		to_chat(user, SPAN_NOTICE("\t Damage Specifics: [SPAN_RED(M.maxHealth - M.health)]"))
 		return
 
 	var/mob/living/carbon/human/H = M
-	var/fake_oxy = max(rand(1,40), H.getOxyLoss(), (300 - (H.getToxLoss() + H.getFireLoss() + H.getBruteLoss())))
+	var/fake_oxy = max(rand(1, 40), H.getOxyLoss(), (300 - (H.getToxLoss() + H.getFireLoss() + H.getBruteLoss())))
 	var/OX = H.getOxyLoss()
 	var/TX = H.getToxLoss()
 	var/BU = H.getFireLoss()
@@ -209,8 +247,8 @@
 			status = "[H.health]% Healthy"
 
 	msgs += "<span class='notice'>Analyzing Results for [scanned_name]:\nOverall Status: [status]"
-	msgs += get_damage_key()
-	msgs += format_damage_specifics(OX, TX, BU, BR)
+	msgs += healthscan_damage_key()
+	msgs += healthscan_damage_specifics(OX, TX, BU, BR)
 
 	if(H.timeofdeath && (H.stat == DEAD || (HAS_TRAIT(H, TRAIT_FAKEDEATH)) || probably_dead))
 		var/tod = probably_dead && (HAS_TRAIT(user, TRAIT_MED_MACHINE_HALLUCINATING) && prob(10)) ? world.time - rand(10, 5000) : H.timeofdeath  // Sure let's blow it out
@@ -219,35 +257,19 @@
 		if(H.is_revivable() && !DNR)
 			msgs += SPAN_DANGER("Subject died [DisplayTimeText(tdelta)] ago, defibrillation may be possible!")
 		else
-			msgs += "<font color='red'>Subject died [DisplayTimeText(tdelta)] ago. <b>Defibrillation is not possible!</b></font>"
+			msgs += SPAN_RED("Subject died [DisplayTimeText(tdelta)] ago. <b>Defibrillation is not possible!</b>")
 
 	if(mode == DETAILED_HEALTH_SCAN)
 		var/list/damaged = H.get_damaged_organs(1,1)
 		if(length(damaged))
 			msgs += SPAN_NOTICE("Localized Damage, Brute/Burn:")
 			for(var/obj/item/organ/external/org in damaged)
-				msgs += "<span class='notice'>[capitalize(org.name)]: [(org.brute_dam > 0) ? "<font color='red'>[org.brute_dam]</font></span>" : "<font color='red'>0</font>"]-[(org.burn_dam > 0) ? "<font color='#FF8000'>[org.burn_dam]</font>" : "<font color='#FF8000'>0</font>"]"
+				msgs += "[SPAN_NOTICE(capitalize(org.name))]: [SPAN_HEALTHSCAN_BRUTE((org.brute_dam > 0) ? "[org.brute_dam]" : "0")]-[SPAN_HEALTHSCAN_BURN((org.burn_dam > 0) ? "[org.burn_dam]" : "0")]"
 
 	if(advanced)
 		msgs.Add(get_chemscan_results(user, H))
 
-	for(var/thing in H.viruses)
-		var/datum/disease/D = thing
-		// If the disease is incubating, or if it's stealthy and hasn't been put into a pandemic yet the scanner won't see it
-		if(D.incubation || (D.visibility_flags & VIRUS_HIDDEN_SCANNER && !(D.GetDiseaseID() in GLOB.detected_advanced_diseases["[user.z]"])))
-			continue
-		// Snowflaking heart problems, because they are special (and common).
-		if(istype(D, /datum/disease/critical))
-			msgs += SPAN_NOTICE("<font color='red'><b>Warning: Subject is undergoing [D.name].</b>\nStage: [D.stage]/[D.max_stages].\nCure: [D.cure_text]</font>")
-			continue
-		if(istype(D, /datum/disease/advance))
-			var/datum/disease/advance/A = D
-			if(!(A.id in GLOB.known_advanced_diseases[num2text(user.z)]))
-				msgs += SPAN_NOTICE("<font color='red'><b>Warning: Unknown viral strain detected</b>\nStrain:[A.strain]\nStage: [A.stage]")
-			else
-				msgs += SPAN_NOTICE("<font color='red'><b>Warning: [A.form] detected</b>\nName: [A.name].\nStrain:[A.strain]\nType: [A.spread_text].\nStage: [A.stage]/[A.max_stages].\nPossible Cures: [A.cure_text]\nNeeded Cures: [A.cures_required]</font>")
-			continue
-		msgs += SPAN_NOTICE("<font color='red'><b>Warning: [D.form] detected</b>\nName: [D.name].\nType: [D.spread_text].\nStage: [D.stage]/[D.max_stages].\nPossible Cure: [D.cure_text]</font>")
+	msgs.Add(healthscan_disease_specifics(user, H))
 
 	if(H.undergoing_cardiac_arrest())
 		var/datum/organ/heart/heart = H.get_int_organ_datum(ORGAN_DATUM_HEART)
